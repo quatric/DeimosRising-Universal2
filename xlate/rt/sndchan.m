@@ -114,7 +114,15 @@ static void ima4(const uint8_t *d, int packets, int nch, float *out)
 }
 
 // a sound header (standard, extended or compressed) in guest memory
+static Sound *decode_in(uint32_t h);
 static Sound *decode(uint32_t h)
+{
+	Sound *s = decode_in(h);
+	if (s && getenv("PPC_DBG_SND"))
+		ppc_log("sound: raw rate %08x enc %d rate %.1f chans %d frames %d base %d loop %d-%d", LD32(h + 8), LD8(h + 20), s->rate, s->chans, s->frames, s->base, s->loop0, s->loop1);
+	return s;
+}
+static Sound *decode_in(uint32_t h)
 {
 	if (!h)
 		return NULL;
@@ -125,8 +133,14 @@ static Sound *decode(uint32_t h)
 	s->base = LD8(h + 21) ? LD8(h + 21) : 60;
 	s->loop0 = (int)LD32(h + 12);
 	s->loop1 = (int)LD32(h + 16);
-	if (s->rate < 1000 || s->rate > 200000)
-		s->rate = 22254.5454;
+	if ((s->rate < 1000 || s->rate > 200000) && enc == 0xfe) {   // a compressed header's rate is also in AIFFSampleRate, an 80-bit float
+		int e = (int)(LD16(h + 26) & 0x7fff) - 16383;
+		double m = (double)LD32(h + 28) / 2147483648.0;
+		if (e >= 0 && e < 20)
+			s->rate = ldexp(m, e);
+	}
+	if (s->rate < 1000 || s->rate > 200000)   // no rate at all: the game's music buffers (ima4 stereo, 44.1 kHz like its others)
+		s->rate = enc == 0xfe ? 44100 : 22254.5454;
 	if (enc == 0) {                        // stdSH: 8-bit offset binary, mono
 		s->chans = 1;
 		s->frames = (int)LD32(h + 4);
