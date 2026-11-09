@@ -28,9 +28,17 @@ typedef struct Win {
 	int has_content_color;
 	int in_update;
 	Rgn *saved_vis;
+	// full screen (win_set_fullscreen): the content scaled to fill the screen, the window's own frame and style kept
+	int scaled;
+	double sx, sy, sw, sh;   // where the content is drawn in the view (view coordinates)
+	CGRect saved_frame;
+	unsigned long saved_style;
 } Win;
 
 Win *WIN(uint32_t tok);
+void win_set_fullscreen(Win *w, int on);
+int win_fullscreen_mouse(QPoint *global);   // the mouse in guest global coordinates, when a window is full screen
+extern int qd_fullscreen;
 Win *win_list(void);
 Win *win_front(int visible_only);
 void win_dirty(Win *w, QRect r);

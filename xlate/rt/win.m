@@ -61,9 +61,23 @@ static XLWinDelegate *delegate;
 	CGImageRef img = CGImageCreate(w, h, 8, 32, p->rowBytes, cs, kCGImageAlphaNoneSkipFirst | kCGBitmapByteOrder32Big, dp,
 		NULL, false, kCGRenderingIntentDefault);
 	CGContextSaveGState(cg);
-	CGContextSetInterpolationQuality(cg, kCGInterpolationNone);
-	CGContextTranslateCTM(cg, 0, h);
-	CGContextScaleCTM(cg, 1, -1);
+	if (win->scaled) {
+		// full screen: as large as fits, the rest black
+		double k = fmin(b.size.width / w, b.size.height / h);
+		win->sw = w * k;
+		win->sh = h * k;
+		win->sx = floor((b.size.width - win->sw) / 2);
+		win->sy = floor((b.size.height - win->sh) / 2);
+		CGContextSetRGBFillColor(cg, 0, 0, 0, 1);
+		CGContextFillRect(cg, NSRectToCGRect(b));
+		CGContextSetInterpolationQuality(cg, fabs(k - round(k)) < 0.001 ? kCGInterpolationNone : kCGInterpolationMedium);
+		CGContextTranslateCTM(cg, win->sx, win->sy + win->sh);
+		CGContextScaleCTM(cg, win->sw / w, -win->sh / h);
+	} else {
+		CGContextSetInterpolationQuality(cg, kCGInterpolationNone);
+		CGContextTranslateCTM(cg, 0, h);
+		CGContextScaleCTM(cg, 1, -1);
+	}
 	CGContextDrawImage(cg, CGRectMake(0, 0, w, h), img);
 	CGContextRestoreGState(cg);
 	CGImageRelease(img);
@@ -87,9 +101,21 @@ static XLWinDelegate *delegate;
 	}
 	CGColorSpaceRelease(cs);
 }
+// a point in the view as content coordinates (a full-screen window's content is scaled)
+static NSPoint unscale(Win *w, NSPoint p)
+{
+	if (w->scaled && w->sw > 0 && w->sh > 0) {
+		int cw = w->port->bounds.right - w->port->bounds.left, ch = w->port->bounds.bottom - w->port->bounds.top;
+		p.x = (p.x - w->sx) * cw / w->sw;
+		p.y = (p.y - w->sy) * ch / w->sh;
+		p.x = fmax(0, fmin(cw - 1, p.x));
+		p.y = fmax(0, fmin(ch - 1, p.y));
+	}
+	return p;
+}
 - (QPoint)globalOf:(NSEvent *)e
 {
-	NSPoint p = [self convertPoint:e.locationInWindow fromView:nil];
+	NSPoint p = unscale(win, [self convertPoint:e.locationInWindow fromView:nil]);
 	QPoint o = win_origin(win);
 	return (QPoint){(int16_t)(o.v + (int)floor(p.y)), (int16_t)(o.h + (int)floor(p.x))};
 }
@@ -214,7 +240,7 @@ static Win *ofw(NSWindow *nw)
 - (void)windowDidMove:(NSNotification *)n
 {
 	Win *w = of(n);
-	if (!w)
+	if (!w || w->scaled)
 		return;
 	NSRect cr = [(NSWindow *)w->ns contentRectForFrameRect:((NSWindow *)w->ns).frame];
 	if (ppc_verbose)
@@ -284,9 +310,65 @@ void win_flush(Win *w)
 	if (!w->has_dirty || !w->view)
 		return;
 	XLWinView *v = w->view;
+	if (w->scaled) {
+		[v setNeedsDisplay:YES];
+		w->has_dirty = 0;
+		return;
+	}
 	QRect r = rect_off(w->dirty, -w->port->portRect.left, -w->port->portRect.top);
 	[v setNeedsDisplayInRect:NSMakeRect(r.left, r.top, r.right - r.left, r.bottom - r.top)];
 	w->has_dirty = 0;
+}
+
+// a full-screen game: its window covers the guest's screen, without a frame or the menu bar and
+// Dock, the content scaled up as far as it fits (the guest still sees its own size and place)
+NSRect qd_guest_frame(void);
+void win_set_fullscreen(Win *w, int on)
+{
+	if (!w || !w->ns || !w->view || w->scaled == on)
+		return;
+	NSWindow *nw = w->ns;
+	XLWinView *v = w->view;
+	if (on) {
+		w->saved_frame = NSRectToCGRect(nw.frame);
+		w->saved_style = nw.styleMask;
+		NSRect f = qd_guest_frame();
+		w->scaled = 1;
+		nw.styleMask = NSWindowStyleMaskBorderless;
+		[nw setFrame:f display:NO];
+		[v setFrame:NSMakeRect(0, 0, f.size.width, f.size.height)];
+		if (!qd_guest_screen_is_virtual()) {
+			nw.level = NSMainMenuWindowLevel + 1;
+			NSApp.presentationOptions = NSApplicationPresentationHideDock | NSApplicationPresentationHideMenuBar;
+		}
+		[nw makeKeyAndOrderFront:nil];
+		[nw makeFirstResponder:v];
+	} else {
+		w->scaled = 0;
+		nw.styleMask = w->saved_style;
+		nw.level = NSNormalWindowLevel;
+		NSApp.presentationOptions = NSApplicationPresentationDefault;
+		[nw setFrame:NSRectFromCGRect(w->saved_frame) display:NO];
+		NSRect cr = [nw contentRectForFrameRect:nw.frame];
+		[v setFrame:NSMakeRect(0, 0, cr.size.width, cr.size.height)];
+	}
+	if (ppc_verbose)
+		ppc_log("window %08x full screen %d", w->tok, on);
+	[v setNeedsDisplay:YES];
+}
+
+int win_fullscreen_mouse(QPoint *g)
+{
+	for (Win *w = windows; w; w = w->next)
+		if (w->scaled && w->visible) {
+			NSWindow *nw = w->ns;
+			NSPoint p = [nw convertPointFromScreen:NSEvent.mouseLocation];
+			p = unscale(w, [(XLWinView *)w->view convertPoint:p fromView:nil]);
+			QPoint o = win_origin(w);
+			*g = (QPoint){(int16_t)(o.v + (int)floor(p.y)), (int16_t)(o.h + (int)floor(p.x))};
+			return 1;
+		}
+	return 0;
 }
 
 void win_flush_all(void)
@@ -378,6 +460,8 @@ void win_follow_display(void)
 		return;
 	for (Win *w = windows; w; w = w->next) {
 		NSWindow *nw = w->ns;
+		if (w->scaled)
+			continue;
 		NSRect want = [nw frameRectForContentRect:win_cocoa_rect(w)], have = nw.frame;
 		if (fabs(want.origin.x - have.origin.x) > 1 || fabs(want.origin.y - have.origin.y) > 1) {
 			if (ppc_verbose)

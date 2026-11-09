@@ -62,10 +62,43 @@ static uint32_t sys_function(NSString *n)
 	return 0;
 }
 
+NSString *fs_folder_path(uint32_t type);
+
+// The game writes into " Data" (its log, caches, the last demo film, the HID
+// configuration): that folder is one in Application Support, whose Paks are the
+// bundle's and whose Local starts as a copy of the bundle's.
+static NSString *data_parent(void)
+{
+	static NSString *dir;
+	if (dir)
+		return dir;
+	NSFileManager *fm = NSFileManager.defaultManager;
+	NSString *bundled = [@(ppc_app_dir) stringByAppendingPathComponent:@" Data"];
+	NSString *top = [fs_folder_path('asup') stringByAppendingPathComponent:@"Deimos Rising"];
+	NSString *data = [top stringByAppendingPathComponent:@" Data"];
+	[fm createDirectoryAtPath:data withIntermediateDirectories:YES attributes:nil error:NULL];
+	NSString *paks = [data stringByAppendingPathComponent:@"Paks"], *want = [bundled stringByAppendingPathComponent:@"Paks"];
+	NSString *now = [fm destinationOfSymbolicLinkAtPath:paks error:NULL];
+	if (![now isEqualToString:want]) {   // a link to this copy of the game's paks
+		[fm removeItemAtPath:paks error:NULL];
+		[fm createSymbolicLinkAtPath:paks withDestinationPath:want error:NULL];
+	}
+	NSString *local = [data stringByAppendingPathComponent:@"Local"];
+	if (![fm fileExistsAtPath:local])
+		[fm copyItemAtPath:[bundled stringByAppendingPathComponent:@"Local"] toPath:local error:NULL];
+	dir = [top retain];
+	ppc_log("game data: %s", dir.fileSystemRepresentation);
+	return dir;
+}
+
+extern const char *(*fs_app_folder_hook)(void);
+static const char *app_folder(void) { return data_parent().fileSystemRepresentation; }
+__attribute__((constructor)) static void set_app_folder(void) { fs_app_folder_hook = app_folder; }
+
 static void sh_CFBundleCopyBundleURL(PPC *c)
 {
 	(void)c;
-	RET(cf_tok(CFBridgingRetain([NSURL fileURLWithPath:@(ppc_app_dir) isDirectory:YES])));
+	RET(cf_tok(CFBridgingRetain([NSURL fileURLWithPath:data_parent() isDirectory:YES])));
 }
 
 static void sh_CFBundleCreate(PPC *c)
@@ -140,6 +173,9 @@ static void sh_DSpContext_Release(PPC *c)
 	(void)c;
 	dsp_active = 0;
 	dsp_state = 0;
+	qd_fullscreen = 0;
+	for (Win *w = win_list(); w; w = w->next)
+		win_set_fullscreen(w, 0);
 	RET_OK(c);
 }
 // kDSpContextState_Active 0, _Paused 1, _Inactive 2
@@ -147,6 +183,7 @@ static void sh_DSpContext_SetState(PPC *c)
 {
 	dsp_state = (int)A(1);
 	dsp_active = dsp_state == 0;
+	qd_fullscreen = dsp_active && !getenv("PPC_WINDOWED");
 	ppc_log("DSpContext_SetState %d", dsp_state);
 	RET_OK(c);
 }

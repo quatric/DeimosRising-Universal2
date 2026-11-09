@@ -65,6 +65,8 @@ QPoint ev_mouse_global(void)
 	QPoint sp;
 	if (script_mouse(&sp))
 		return sp;
+	if (win_fullscreen_mouse(&sp))
+		return sp;
 	NSPoint p = NSEvent.mouseLocation;
 	return (QPoint){(int16_t)qd_global_y(p.y), (int16_t)qd_global_x(p.x)};
 }

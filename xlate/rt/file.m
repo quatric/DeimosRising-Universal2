@@ -39,12 +39,16 @@ static NSString *dir_path(int32_t id)
 	return nil;
 }
 
+// the application's folder as the guest sees it (HGetVol, relative paths): the
+// folder of Application.rsrc unless the application's own shims say otherwise
+const char *(*fs_app_folder_hook)(void);
+
 void fs_init(void)
 {
 	dirs = [NSMutableArray new];
 	dir_ids = [NSMutableDictionary new];
 	refs = [NSMutableArray new];
-	snprintf(default_dir, sizeof default_dir, "%s", ppc_app_dir);
+	snprintf(default_dir, sizeof default_dir, "%s", fs_app_folder_hook ? fs_app_folder_hook() : ppc_app_dir);
 }
 
 // a Mac name component (Mac Roman, '/' allowed) -> host

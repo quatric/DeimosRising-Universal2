@@ -10,6 +10,7 @@
 Port *qd_port;
 static Port *screen_port;   // the port of the whole screen (GetWMgrPort-like default)
 int qd_menubar_height = 22;
+int qd_fullscreen;          // a full-screen game (DrawSprocket): the window it draws the screen through fills the screen
 static int16_t qd_err;
 static HMap ports_by_pix;   // pixmap pointer -> Port
 
@@ -21,7 +22,9 @@ enum { TAG_PORT = 'port' };
 // windows off the user's own screen. Guest global coordinates have their origin at its top left.
 static CGDirectDisplayID guest_display;
 void qd_use_display(CGDirectDisplayID d) { guest_display = d; }
-static NSRect guest_frame(void)
+NSRect qd_guest_frame(void);
+static NSRect guest_frame(void) { return qd_guest_frame(); }
+NSRect qd_guest_frame(void)
 {
 	if (guest_display) {   // NSScreen does not list a virtual display: place it by its CoreGraphics bounds, as they are now
 		CGRect b = CGDisplayBounds(guest_display), m = CGDisplayBounds(CGMainDisplayID());
@@ -1788,6 +1791,20 @@ static void sh_CopyBits(PPC *c)
 		if (!w)
 			return;
 		dst = w->port->pixmap_ptr;
+		win_set_fullscreen(w, qd_fullscreen);
+		if (ppc_verbose) {   // frames a second, every five seconds
+			static double t0;
+			static int frames;
+			double now = CFAbsoluteTimeGetCurrent();
+			frames++;
+			if (!t0)
+				t0 = now;
+			else if (now - t0 >= 5) {
+				ppc_log("screen: %.1f frames a second", frames / (now - t0));
+				t0 = now;
+				frames = 0;
+			}
+		}
 		if (getenv("PPC_DBG_SCREEN")) {
 			BM sb;
 			read_bm(A(0), &sb);

@@ -13,5 +13,5 @@ while [ $T -lt ${SECS:-20} ] && kill -0 $P 2>/dev/null; do sleep 1; T=$((T + 1))
 if kill -0 $P 2>/dev/null; then echo "== alive at $T s"; kill $P; sleep 1; kill -9 $P 2>/dev/null; else wait $P; echo "== exited ($?) after $T s"; fi
 echo "== unimplemented imports reached:"; grep -o 'unimplemented import [A-Za-z0-9_]*' build/run.log | awk '!s[$0]++' | sed 's/unimplemented import //' | tr '\n' ' '; echo
 echo "== log tail:"; grep -v 'missing:\|unimplemented import' build/run.log | tail -${N:-25} | cut -c1-220
-D="build/Deimos Rising.app/Contents/Resources/ Data/Deimos Rising.log"
+D="$PPC_HOME/Library/Application Support/Deimos Rising/ Data/Deimos Rising.log"
 [ -f "$D" ] && { echo "== game log tail:"; tr '\r' '\n' < "$D" | tail -${GN:-25}; }
