@@ -264,6 +264,20 @@ static void engine_start(void)
 				float tmp[4096];
 				render(l, tmp, (int)(n > 4096 ? 4096 : n));
 			}
+			if (getenv("PPC_DBG_SND")) {   // the loudest sample of each second of output
+				static float peak;
+				static long frames;
+				for (AVAudioFrameCount i = 0; i < n; i++) {
+					float v = fabsf(l[i]);
+					peak = v > peak ? v : peak;
+				}
+				frames += n;
+				if (frames >= out_rate) {
+					ppc_log("audio out: peak %.3f over %ld frames", peak, frames);
+					peak = 0;
+					frames = 0;
+				}
+			}
 			*silence = NO;
 			return noErr;
 		}];

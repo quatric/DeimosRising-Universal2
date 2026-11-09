@@ -547,6 +547,18 @@ static void sh_EventAvail(PPC *c)
 	RET(got);
 }
 
+// keys held by a script (virtual key codes), as if on the keyboard
+static uint8_t fake_keys[16];
+void ev_fake_key(int code, int down)
+{
+	if (code < 0 || code > 127)
+		return;
+	if (down)
+		fake_keys[code >> 3] |= 1 << (code & 7);
+	else
+		fake_keys[code >> 3] &= ~(1 << (code & 7));
+}
+
 // GetKeys(KeyMap): bit (k & 7) of byte k >> 3 for each virtual key code k that is down
 static void sh_GetKeys(PPC *c)
 {
@@ -554,6 +566,8 @@ static void sh_GetKeys(PPC *c)
 	for (int k = 0; k < 128; k++)
 		if (CGEventSourceKeyState(kCGEventSourceStateCombinedSessionState, (CGKeyCode)k))
 			km[k >> 3] |= 1 << (k & 7);
+	for (int i = 0; i < 16; i++)
+		km[i] |= fake_keys[i];
 	memcpy(G(A(0)), km, 16);
 }
 

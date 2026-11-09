@@ -5,6 +5,7 @@
 //   wclick Title x y [mods]  a click at content-local x, y of the window titled Title... (_ for spaces)
 //   down x y / move x y / up    a press, drag and release (down and move also take a
 //                       window title first, as wclick does)
+//   kdown k / kup k     hold or release a key for GetKeys (a virtual key code or a name)
 //   key c [mods]        a key (c a character, or a name: return tab esc left right up down del)
 //   type text           keys for each character of text (underscores for spaces)
 //   shot file [Title]   the front window's (or the titled window's) pixels as a PNG
@@ -203,6 +204,15 @@ static void run(const char *cmd)
 	} else if (!strcmp(op, "up")) {
 		fake_down = 0;
 		mouse(2, fake_pos, 0);
+	} else if (!strcmp(op, "kdown") || !strcmp(op, "kup")) {
+		// kdown/kup code: a key (virtual key code, or left right up down space return esc) held or released
+		extern void ev_fake_key(int, int);
+		static const struct { const char *n; int code; } kn[] = {{"left", 123}, {"right", 124}, {"up", 126}, {"down", 125}, {"space", 49}, {"return", 36}, {"esc", 53}};
+		int code = atoi(a);
+		for (size_t i = 0; i < sizeof kn / sizeof *kn; i++)
+			if (!strcmp(a, kn[i].n))
+				code = kn[i].code;
+		ev_fake_key(code, op[1] == 'd');
 	} else if (!strcmp(op, "key")) {
 		static const struct { const char *n; uint8_t c, code; } names[] = {
 			{"return", 13, 36}, {"tab", 9, 48}, {"esc", 27, 53}, {"left", 28, 123}, {"right", 29, 124},
