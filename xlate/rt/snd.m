@@ -1,4 +1,5 @@
-// Sound Manager: SndPlay of 'snd ' resources (sampled sound headers).
+// Sound Manager: SndPlay of 'snd ' resources (sampled sound headers). Sound
+// channels are in sndchan.m.
 #import <AVFoundation/AVFoundation.h>
 #include "ppcrt.h"
 
@@ -107,20 +108,6 @@ void snd_play_data(const uint8_t *d, uint32_t n)
 	[p play];
 }
 
-static void sh_SndNewChannel(PPC *c)
-{
-	// SndNewChannel(SndChannelPtr *, synth, init, userRoutine)
-	if (A(0) && !LD32(A(0)))
-		ST32(A(0), gcalloc(64));
-	RET(0);
-}
-static void sh_SndDisposeChannel(PPC *c)
-{
-	if (A(1) & 0xff)
-		for (AVAudioPlayer *q in [playing allObjects])
-			[q stop];
-	RET(0);
-}
 static void sh_SndPlay(PPC *c)
 {
 	// SndPlay(chan, SndListHandle, async)
@@ -129,17 +116,9 @@ static void sh_SndPlay(PPC *c)
 		snd_play_data(G(HP(h)), HSize(h));
 	RET(0);
 }
-static void sh_SndDoImmediate(PPC *c)
-{
-	if (be16((const uint8_t *)G(A(1))) == 3)   // quietCmd
-		for (AVAudioPlayer *q in [playing allObjects])
-			[q stop];
-	RET(0);
-}
-static void sh_SndDoCommand(PPC *c) { (void)c; RET(0); }
 static void sh_PlayThemeSound(PPC *c) { (void)c; RET(0); }   // interface sounds are not played
 
 static const ShimDef sndshims[] = {
-	S(SndNewChannel), S(SndDisposeChannel), S(SndPlay), S(SndDoImmediate), S(SndDoCommand), S(PlayThemeSound),
+	S(SndPlay), S(PlayThemeSound),
 };
 REGISTER(sndshims)

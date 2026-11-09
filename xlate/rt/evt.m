@@ -169,8 +169,16 @@ static void watch_app(void)
 // ---- Cocoa events --------------------------------------------------------------------------
 
 void win_follow_display(void);
+void snd_service(void);
 int ev_pump(double wait)
 {
+	// a poll (no wait) at most every 4 ms: games call EventAvail and Button between every bit of work
+	static double last;
+	snd_service();
+	double now = CFAbsoluteTimeGetCurrent();
+	if (wait <= 0 && now - last < 0.004 && now >= last)
+		return 0;
+	last = now;
 	win_follow_display();
 	watch_app();
 	menu_flush();
@@ -443,7 +451,11 @@ static void sh_TrackMouseLocationWithOptions(PPC *c)
 }
 
 static void sh_GetGlobalMouse(PPC *c) { STPT(A(0), ev_mouse_global()); }
-static void sh_TickCount(PPC *c) { RET(ev_ticks()); }
+static void sh_TickCount(PPC *c)
+{
+	snd_service();
+	RET(ev_ticks());
+}
 static void sh_GetDblTime(PPC *c) { RET((uint32_t)(NSEvent.doubleClickInterval * 60)); }
 static void sh_GetCurrentKeyModifiers(PPC *c) { RET(ev_modifiers()); }
 static void sh_Delay(PPC *c)
