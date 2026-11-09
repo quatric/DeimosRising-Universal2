@@ -350,6 +350,11 @@ static void sh_StillDown(PPC *c)
 	ev_pump(0);
 	RET(ev_button_down());
 }
+static void sh_Button(PPC *c)
+{
+	ev_pump(0);
+	RET(ev_button_down());
+}
 static void sh_WaitMouseUp(PPC *c)
 {
 	ev_pump(0);
@@ -553,7 +558,7 @@ static void sh_GetKeys(PPC *c)
 }
 
 static const ShimDef evshims[] = {
-	S(WaitNextEvent), S(GetNextEvent), S(StillDown), S(WaitMouseUp), S(WaitMouseMoved), S(GetMouse), S(GetGlobalMouse),
+	S(WaitNextEvent), S(GetNextEvent), S(StillDown), S(Button), S(WaitMouseUp), S(WaitMouseMoved), S(GetMouse), S(GetGlobalMouse),
 	S(TickCount), S(GetDblTime), S(GetCurrentKeyModifiers), S(Delay), S(FlushEvents), S(SysBeep), S(IsCmdChar),
 	S(InstallEventHandler), S(RemoveEventHandler), S(CallNextEventHandler), S(GetEventParameter), S(ConvertEventRefToEventRecord),
 	S(GetCurrentEventLoop), S(GetApplicationEventTarget), {"NewEventHandlerUPP", sh_upp_keep},
