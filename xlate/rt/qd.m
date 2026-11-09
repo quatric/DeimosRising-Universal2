@@ -1817,6 +1817,10 @@ static void sh_CopyBits(PPC *c)
 			ppc_log("CopyBits to the screen: src depth %d base %08x exposed %d state %d, %d of 1/16 pixels not black; window %08x frame %d,%d",
 				sb.depth, sb.base, sp ? sp->exposed : -1, sp ? sp->shadow_state : -1, nz, w->tok, w->frame.left, w->frame.top);
 		}
+		if (getenv("PPC_DBG_FRAMES")) {
+			QRect sr = RECT(A(2));
+			ppc_log("blit to screen src %d,%d,%d,%d dst %d,%d,%d,%d t %.1f", sr.top, sr.left, sr.bottom, sr.right, dr.top, dr.left, dr.bottom, dr.right, fmod(CFAbsoluteTimeGetCurrent(), 100) * 1000);
+		}
 		dr.top -= w->frame.top, dr.bottom -= w->frame.top;
 		dr.left -= w->frame.left, dr.right -= w->frame.left;
 	}

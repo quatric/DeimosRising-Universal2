@@ -9,6 +9,7 @@
 // them. To play buffers back to back, a channel's next buffer (and the
 // callbacks before it) is taken up while the current one has its last
 // LOOKAHEAD seconds to go.
+#include <mach/mach_time.h>
 #import <AVFoundation/AVFoundation.h>
 #include "ppcrt.h"
 #include <pthread.h>
@@ -181,12 +182,16 @@ static Sound *decode(uint32_t h)
 
 // ---- the render thread ---------------------------------------------------------------------------------
 
+static uint64_t t_wait;   // the longest wait for the lock (mach time, debug)
 static void render(float *L, float *R, int n)
 {
 	memset(L, 0, sizeof(float) * n);
 	memset(R, 0, sizeof(float) * n);
-	if (pthread_mutex_trylock(&lock))
-		return;   // the guest is in a callback: a moment of silence
+	// the guest's side holds the lock only for moments, but its event loop takes it very often: waiting
+	// for it is far better than a silent buffer (a try-lock lost one render in five)
+	uint64_t t_lock = mach_absolute_time();
+	pthread_mutex_lock(&lock);
+	t_wait = mach_absolute_time() - t_lock > t_wait ? mach_absolute_time() - t_lock : t_wait;
 	for (Chan *ch = chans; ch; ch = ch->link) {
 		if (ch->paused)
 			continue;
@@ -273,7 +278,8 @@ static void engine_start(void)
 				}
 				frames += n;
 				if (frames >= out_rate) {
-					ppc_log("audio out: peak %.3f over %ld frames", peak, frames);
+					ppc_log("audio out: peak %.3f over %ld frames, longest lock wait %llu ticks", peak, frames, t_wait);
+					t_wait = 0;
 					peak = 0;
 					frames = 0;
 				}

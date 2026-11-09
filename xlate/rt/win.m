@@ -37,6 +37,7 @@ int qd_guest_screen_is_virtual(void);
 @interface XLWinDelegate : NSObject <NSWindowDelegate>
 @end
 
+uint32_t ev_ticks(void);
 static XLWinDelegate *delegate;
 
 @implementation XLWinView
@@ -46,6 +47,13 @@ static XLWinDelegate *delegate;
 - (void)drawRect:(NSRect)dirty
 {
 	(void)dirty;
+	if (getenv("PPC_DBG_FRAMES")) {   // the gap between redraws
+		static double last;
+		double t = CFAbsoluteTimeGetCurrent();
+		if (last)
+			ppc_log("draw gap %.1f ms tick %u", (t - last) * 1000, ev_ticks());
+		last = t;
+	}
 	Port *p = win ? win->port : NULL;
 	if (!p || !p->pix)
 		return;
@@ -309,6 +317,8 @@ void win_flush(Win *w)
 {
 	if (!w->has_dirty || !w->view)
 		return;
+	if (getenv("PPC_DBG_FRAMES"))
+		ppc_log("flush t %.1f", fmod(CFAbsoluteTimeGetCurrent(), 100) * 1000);
 	XLWinView *v = w->view;
 	if (w->scaled) {
 		[v setNeedsDisplay:YES];
