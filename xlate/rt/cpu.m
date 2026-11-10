@@ -264,6 +264,12 @@ void ppc_trace_fn(PPC *c, uint32_t addr)
 		return;
 	const PPCFunc *f = find_func(addr);
 	ppc_log("fn %08x %s r3=%08x r4=%08x r5=%08x r1=%08x r2=%08x r13=%08x r30=%08x r31=%08x lr=%08x", addr, f && f->name[0] ? f->name : "", c->r[3], c->r[4], c->r[5], c->r[1], c->r[2], c->r[13], c->r[30], c->r[31], c->lr);
+	if (only && getenv("PPC_TRACE_DUMP") && c->r[3] >= HEAP_BASE && c->r[3] < STACK_TOP) {   // the first 32 bytes r3 points to
+		char hx[128] = "";
+		for (int i = 0; i < 32; i++)
+			sprintf(hx + strlen(hx), "%02x%s", LD8(c->r[3] + (uint32_t)i), i % 4 == 3 ? " " : "");
+		ppc_log("  r3 -> %s  r6 %08x r7 %08x r8 %08x r9 %08x", hx, c->r[6], c->r[7], c->r[8], c->r[9]);
+	}
 }
 
 void ppc_backtrace(PPC *c)

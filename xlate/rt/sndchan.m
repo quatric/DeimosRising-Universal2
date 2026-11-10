@@ -118,8 +118,13 @@ static Sound *decode_in(uint32_t h);
 static Sound *decode(uint32_t h)
 {
 	Sound *s = decode_in(h);
-	if (s && getenv("PPC_DBG_SND"))
-		ppc_log("sound: raw rate %08x enc %d rate %.1f chans %d frames %d base %d loop %d-%d", LD32(h + 8), LD8(h + 20), s->rate, s->chans, s->frames, s->base, s->loop0, s->loop1);
+	if (s && getenv("PPC_DBG_SND")) {
+		float pk = 0;
+		for (int i = 0; i < s->frames * s->chans; i++)
+			pk = fabsf(s->pcm[i]) > pk ? fabsf(s->pcm[i]) : pk;
+		uint32_t f = LD8(h + 20) == 0xfe ? LD32(h + 40) : 0;
+		ppc_log("sound: raw rate %08x enc %d fmt %08x id %d bits %d rate %.1f chans %d frames %d base %d loop %d-%d peak %.3f", LD32(h + 8), LD8(h + 20), f, (int16_t)LD16(h + 56), LD16(h + 62), s->rate, s->chans, s->frames, s->base, s->loop0, s->loop1, pk);
+	}
 	return s;
 }
 static Sound *decode_in(uint32_t h)
@@ -139,7 +144,7 @@ static Sound *decode_in(uint32_t h)
 		if (e >= 0 && e < 20)
 			s->rate = ldexp(m, e);
 	}
-	if (s->rate < 1000 || s->rate > 200000)   // no rate at all: the game's music buffers (ima4 stereo, 44.1 kHz like its others)
+	if (s->rate < 1000 || s->rate > 200000)   // no rate at all: a compressed buffer is taken to be 44.1 kHz, like all the game's audio
 		s->rate = enc == 0xfe ? 44100 : 22254.5454;
 	if (enc == 0) {                        // stdSH: 8-bit offset binary, mono
 		s->chans = 1;

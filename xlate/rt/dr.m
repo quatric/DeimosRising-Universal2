@@ -340,7 +340,8 @@ static void sh_TempDisposeHandle(PPC *c)
 	DisposeHandleG(A(0));
 	ST16(A(1), 0);
 }
-static void sh_ldexp(PPC *c) { FRET(ldexp(c->f[1].d, (int)A(0))); }
+// ldexp(double, int): the double takes r3-r4 as well as f1, so the int is in r5
+static void sh_ldexp(PPC *c) { FRET(ldexp(c->f[1].d, (int)A(2))); }
 
 
 // ---- Text Encoding Converter: Mac Roman (and the encodings Core Foundation knows) to UTF-16 --------
