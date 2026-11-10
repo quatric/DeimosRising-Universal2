@@ -12,10 +12,11 @@
 // threadNotFoundErr; thread IDs kNoThreadID 0, kCurrentThreadID 1,
 // kApplicationThreadID 2: from the Carbon headers)
 
-// arm64: x19-x28, fp, lr, sp, d8-d15
 typedef struct { uint64_t x[13]; double d[8]; } HostCtx;
 
 void thread_swap(HostCtx *from, HostCtx *to);
+#if defined(__aarch64__)
+// arm64: x19-x28, fp, lr, sp, d8-d15
 __asm__(
 	".text\n.p2align 2\n.globl _thread_swap\n_thread_swap:\n"
 	"stp x19, x20, [x0, #0]\n stp x21, x22, [x0, #16]\n stp x23, x24, [x0, #32]\n"
@@ -27,6 +28,18 @@ __asm__(
 	"ldr x9, [x1, #96]\n mov sp, x9\n"
 	"ldp d8, d9, [x1, #104]\n ldp d10, d11, [x1, #120]\n ldp d12, d13, [x1, #136]\n ldp d14, d15, [x1, #152]\n"
 	"ret\n");
+#elif defined(__x86_64__)
+// x86_64: rbx, rbp, r12-r15 at x[0..5], rsp (pointing at the return address) at x[6]
+__asm__(
+	".text\n.p2align 4\n.globl _thread_swap\n_thread_swap:\n"
+	"movq %rbx, 0(%rdi)\n movq %rbp, 8(%rdi)\n movq %r12, 16(%rdi)\n movq %r13, 24(%rdi)\n"
+	"movq %r14, 32(%rdi)\n movq %r15, 40(%rdi)\n movq %rsp, 48(%rdi)\n"
+	"movq 0(%rsi), %rbx\n movq 8(%rsi), %rbp\n movq 16(%rsi), %r12\n movq 24(%rsi), %r13\n"
+	"movq 32(%rsi), %r14\n movq 40(%rsi), %r15\n movq 48(%rsi), %rsp\n"
+	"ret\n");
+#else
+#error unsupported architecture
+#endif
 
 typedef struct Thread {
 	uint32_t id;
@@ -168,9 +181,17 @@ static void sh_NewThread(PPC *c)
 	t->host_size = 4 << 20;
 	t->host_stack = mmap(NULL, t->host_size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
 	uint64_t sp = ((uint64_t)t->host_stack + t->host_size - 64) & ~15ull;
+#if defined(__aarch64__)
 	t->ctx.x[11] = (uint64_t)thread_main;   // lr: where the first switch "returns" to
 	t->ctx.x[10] = 0;                        // fp
 	t->ctx.x[12] = sp;
+#else
+	// the first switch's `ret` pops thread_main; it then enters with rsp = sp + 8
+	sp -= 16;
+	*(uint64_t *)sp = (uint64_t)thread_main;
+	t->ctx.x[1] = 0;                         // rbp
+	t->ctx.x[6] = sp;
+#endif
 	t->next = NULL;
 	Thread **p = &threads;
 	while (*p)
